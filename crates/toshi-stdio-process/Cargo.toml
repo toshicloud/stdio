@@ -1,0 +1,19 @@
+[package]
+name = "toshi-stdio-process"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Supervised Unix stdio child processes: bounded line I/O and whole-subtree teardown by process group, cgroup v2 and /proc"
+readme = "README.md"
+keywords = ["process", "stdio", "subprocess", "cgroup", "unix"]
+categories = ["os::unix-apis"]
+include = ["src/**", "tests/**", "Cargo.toml", "README.md", "LICENSE-*"]
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[lints]
+workspace = true
