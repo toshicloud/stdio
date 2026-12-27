@@ -243,6 +243,52 @@ fn a_stripped_variable_never_reaches_the_child_even_when_passed() {
     assert!(matches!(child.recv(WAIT), Err(StdioError::Closed)));
 }
 
+/// std joins a name and its value with `=` and lets a name hold one, so such a name reaches the child as another
+/// variable. The names stripped are the ones the child would read.
+#[test]
+fn a_stripped_variable_is_not_smuggled_in_by_a_name_that_holds_an_equals_sign() {
+    let env = [
+        "RESERVED=1",
+        "RESERVED=",
+        "RESERVED",
+        "RESERVED_NOT",
+        "KEPT=1",
+    ];
+    let spec = StdioSpec {
+        env: BTreeMap::from(env.map(|name| (name.to_owned(), "x".to_owned()))),
+        strip_env: vec!["RESERVED".to_owned()],
+        ..StdioSpec::new("env")
+    };
+    let mut child = StdioChild::start(&spec).expect("env starts");
+    let mut seen = Vec::new();
+    while let Ok(Some(line)) = child.recv(WAIT) {
+        seen.push(String::from_utf8(line).expect("text"));
+    }
+    seen.sort_unstable();
+    assert_eq!(seen, ["KEPT=1=x", "RESERVED_NOT=x"]);
+}
+
+/// A NUL would end the name early in the child, so nothing starts.
+#[test]
+fn a_variable_that_holds_a_nul_starts_no_child() {
+    for (name, value) in [
+        ("RESERVED\0", "x"),
+        ("KEPT\0", "x"),
+        ("KEPT", "x\0RESERVED=1"),
+    ] {
+        let spec = StdioSpec {
+            env: BTreeMap::from([(name.to_owned(), value.to_owned())]),
+            strip_env: vec!["RESERVED".to_owned()],
+            ..StdioSpec::new("env")
+        };
+        let started = StdioChild::start(&spec).map(|child| child.pid());
+        assert!(
+            matches!(&started, Err(StartError::Io { source, .. }) if source.kind() == std::io::ErrorKind::InvalidInput),
+            "{name:?}={value:?}: {started:?}"
+        );
+    }
+}
+
 #[test]
 fn a_line_at_the_bound_passes_and_one_past_it_is_refused_and_ends_the_child() {
     let spec = |script: &str| StdioSpec {

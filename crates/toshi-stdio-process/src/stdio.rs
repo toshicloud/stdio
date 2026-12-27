@@ -71,7 +71,8 @@ pub struct StdioSpec {
     pub args: Vec<String>,
     /// The child's whole environment: nothing of the parent's is added, `PATH` included.
     pub env: BTreeMap<String, String>,
-    /// The variables the child never gets, even when `env` holds them, each by its exact name.
+    /// The variables the child never gets, even when `env` holds them, each by the exact name
+    /// the child would read ([`piped`]).
     pub strip_env: Vec<String>,
     /// The absolute folder it runs in; the parent's when none.
     pub cwd: Option<PathBuf>,

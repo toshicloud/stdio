@@ -42,12 +42,14 @@ pub(crate) fn spawn(mut command: Command) -> std::io::Result<std::process::Child
     // SAFETY: getpid takes nothing and touches no memory of ours.
     let parent = unsafe { libc::getpid() };
     let signal = libc::c_ulong::try_from(libc::SIGKILL).unwrap_or(9);
+    let unused: libc::c_ulong = 0;
     // SAFETY: the hook runs in the forked child before exec, and calls only prctl, getppid and _exit, and reads
     // errno, which are async-signal-safe; it allocates nothing and takes no lock.
     unsafe {
         command.pre_exec(move || {
             // A child without its death signal could outlive this process: fail the spawn instead.
-            if libc::prctl(libc::PR_SET_PDEATHSIG, signal) != 0 {
+            // prctl is variadic and a libc may read all four arguments after the option, so all four are given.
+            if libc::prctl(libc::PR_SET_PDEATHSIG, signal, unused, unused, unused) != 0 {
                 return Err(io::Error::last_os_error());
             }
             // The parent died between the fork and the prctl: the signal will never come, so go now.

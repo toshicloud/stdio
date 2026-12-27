@@ -9,8 +9,10 @@ use std::process::{Command, Stdio};
 /// `program` with `args`, piped stdio, an environment cleared to `env` without the names in `strip_env`, and on unix
 /// a process group of its own.
 ///
-/// A name in `strip_env` is matched exactly as spelled. It stays out of the child whatever put it in `env`, which is
-/// for a variable a caller reserves to itself while its `env` comes from configuration it doesn't control.
+/// A name in `strip_env` is matched exactly as spelled, against the name the child would read: a name in `env` that
+/// holds a `=` is read only up to it, so `A=1` is stripped with `A`. It stays out of the child whatever put it in
+/// `env`, which is for a variable a caller reserves to itself while its `env` comes from configuration it doesn't
+/// control.
 pub fn piped(
     program: impl AsRef<OsStr>,
     args: impl IntoIterator<Item = impl AsRef<OsStr>>,
@@ -21,11 +23,10 @@ pub fn piped(
     command
         .args(args)
         .env_clear()
-        .envs(env.iter().filter(|(name, _)| {
-            !strip_env
-                .iter()
-                .any(|strip| strip.as_ref() == name.as_str())
-        }))
+        .envs(
+            env.iter()
+                .filter(|(name, _)| !strip_env.iter().any(|strip| names(name, strip.as_ref()))),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -35,6 +36,12 @@ pub fn piped(
         command.process_group(0);
     }
     command
+}
+
+/// Whether a child given a variable named `name` would read it as `strip`. std joins a name and its value with `=`
+/// and lets a name hold one, so the child reads `A=1` as the variable `A`. A NUL needs no check: the spawn fails.
+fn names(name: &str, strip: &str) -> bool {
+    name == strip || name.split_once('=').is_some_and(|(read, _)| read == strip)
 }
 
 /// Why a program wasn't resolved.

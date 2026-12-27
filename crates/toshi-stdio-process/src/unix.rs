@@ -118,6 +118,12 @@ fn group_leader(pid: u32) -> Option<libc::pid_t> {
     libc::pid_t::try_from(pid).ok().filter(|&pid| pid > 1)
 }
 
+/// `pid` as `waitid` takes it. The type differs by platform (`u32` on Linux and macOS, `i64` on
+/// FreeBSD), and each holds every pid a child can have.
+fn id(pid: u32) -> libc::id_t {
+    pid as libc::id_t
+}
+
 /// Whether the child `pid` has exited, without waiting and leaving it unreaped (`WNOWAIT`), so its pid and its
 /// group's id stay its own. A child reaped already, or one that isn't ours, counts as exited.
 pub fn exited(pid: u32) -> bool {
@@ -128,7 +134,7 @@ pub fn exited(pid: u32) -> bool {
         let result = unsafe {
             libc::waitid(
                 libc::P_PID,
-                pid,
+                id(pid),
                 &mut info,
                 libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
             )
@@ -152,8 +158,14 @@ pub fn wait_exit(pid: u32) {
         // SAFETY: siginfo_t is plain data, for which all zeroes is a valid value.
         let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
         // SAFETY: waitid writes only into `info`, which outlives the call.
-        let result =
-            unsafe { libc::waitid(libc::P_PID, pid, &mut info, libc::WEXITED | libc::WNOWAIT) };
+        let result = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                id(pid),
+                &mut info,
+                libc::WEXITED | libc::WNOWAIT,
+            )
+        };
         if result == 0 || io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
             return;
         }
